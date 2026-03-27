@@ -892,7 +892,7 @@ useEffect(() => {
     return encodeURIComponent(msg);
   };
 
-  const handleCheckoutSubmit = async (e) => {
+ const handleCheckoutSubmit = async (e) => {
     e.preventDefault();
     const orderIdString = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
     const newOrder = {
@@ -906,22 +906,16 @@ useEffect(() => {
     };
 
     try {
-      const batch = writeBatch(db);
+      // 1. Save the order directly (No batch, no product stock updates)
       const newOrderRef = doc(collection(db, 'orders'));
-      batch.set(newOrderRef, newOrder);
+      await setDoc(newOrderRef, newOrder); // Make sure to import setDoc from 'firebase/firestore'
 
-      safeCart.forEach((item) => {
-        const productRef = doc(db, 'products', item.firebaseId || item.id.toString());
-        batch.update(productRef, { stock: increment(-item.quantity) });
-      });
-
-      await batch.commit();
-
+      // 2. Prepare plain text items for email
       const plainTextItems = safeCart.map(item => 
         `- ${item.quantity}x ${item.name} (${item.selectedSize}, ${item.selectedColor.name}) : $${(item.price * item.quantity).toFixed(2)}`
       ).join('\n');
 
-      // --- EMAILJS ENV INTEGRATION ---
+      // 3. --- EMAILJS ENV INTEGRATION ---
       const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID;
       const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
       const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
@@ -950,6 +944,7 @@ useEffect(() => {
          });
       }
 
+      // 4. Handle Payment Routing
       if (formData.paymentMethod === 'whatsapp') {
         const waNumber = storeSettings?.whatsappNumber || ''; 
         const message = formatWhatsAppMessage(orderIdString); 
